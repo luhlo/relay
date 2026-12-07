@@ -6,7 +6,7 @@ import 'alerts.dart';
 import 'home_widget.dart';
 
 /// Notification permission is independent of shift reminders and exact alarms.
-/// The timer's stop rules stay enabled even if notifications are denied.
+/// Timer safety limits still apply when notifications are denied.
 class TimerGuardSettings extends StatefulWidget {
   const TimerGuardSettings({
     super.key,
@@ -226,12 +226,30 @@ class _TimerGuardSettingsState extends State<TimerGuardSettings>
             'Relay asks every 3 hours while Work Time, an interruption, or Baby Time is running.',
           ),
           const SizedBox(height: 8),
-          Text(
-            'If you do not respond within ${widget.responseMinutes} minutes, Relay stops the timer.',
+          const Text(
+            'Baby Time',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Baby Time keeps recording if you miss a check-in. It stops at 18 hours.',
           ),
           const SizedBox(height: 8),
           const Text(
-            'Timers also stop after 12 hours without confirmation and never run longer than 20 hours.',
+            'When you return after missed check-ins, Relay asks whether you’re still caring or when care ended. The first missed check-in is only a suggested end time; you confirm or change it.',
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Work Time and interruptions',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Work Time and interruption timers stop if you do not respond within ${widget.responseMinutes} minutes.',
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Work sessions also stop after 12 hours without confirmation and never run longer than 20 hours, including interruptions.',
           ),
           const SizedBox(height: 12),
           if (supported) ...[

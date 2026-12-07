@@ -21,7 +21,7 @@ RelayState running(String mode, {DateTime? at}) {
 }
 
 void main() {
-  for (final mode in ['work', 'baby', 'all babies', 'interrupted']) {
+  for (final mode in ['work', 'interrupted']) {
     group('$mode timer guard', () {
       test(
         'asks at exactly three hours and schedules a 15-minute response',
@@ -174,6 +174,180 @@ void main() {
       });
     });
   }
+
+  for (final mode in ['baby', 'all babies']) {
+    group('$mode reminder-only care', () {
+      test('11 AM to 6 PM records seven hours through missed reminders', () {
+        final careStart = DateTime(2026, 12, 7, 11);
+        final state = running(mode, at: careStart);
+        final firstReminder = careStart.add(timerCheckInterval);
+        updateTimerGuard(state, firstReminder);
+        final afterOldStop = firstReminder.add(const Duration(minutes: 15));
+        expect(updateTimerGuard(state, afterOldStop).changed, isFalse);
+        expect(state.active, isNotNull);
+        updateTimerGuard(state, careStart.add(const Duration(hours: 6)));
+        final atSixPm = careStart.add(const Duration(hours: 7));
+        updateTimerGuard(state, atSixPm);
+        expect(state.active, isNotNull);
+        expect(state.babySeconds(careStart, atSixPm), 7 * 3600);
+        expect(state.active!.firstUnansweredCheckIn, firstReminder);
+        expect(
+          state.active!.lastReminderAt,
+          careStart.add(const Duration(hours: 6)),
+        );
+        final snapshot = timerGuardSnapshot(state, atSixPm)!;
+        expect(snapshot['responseRequired'], isFalse);
+        expect(snapshot['maxDurationHours'], 18);
+        expect(
+          snapshot['nextEventAtMillis'],
+          careStart.add(const Duration(hours: 9)).millisecondsSinceEpoch,
+        );
+        if (mode == 'all babies') {
+          expect(
+            state.babySeconds(careStart, atSixPm, baby: Baby.chloe),
+            7 * 3600,
+          );
+          expect(
+            state.babySeconds(careStart, atSixPm, baby: Baby.luca),
+            7 * 3600,
+          );
+        }
+      });
+
+      test('missing every check does not apply the twelve-hour fallback', () {
+        final state = running(mode);
+        final at = start.add(const Duration(hours: 13));
+        expect(updateTimerGuard(state, at).changed, isTrue);
+        expect(state.active, isNotNull);
+        expect(state.active!.end, isNull);
+        expect(
+          state.active!.firstUnansweredCheckIn,
+          start.add(timerCheckInterval),
+        );
+        expect(state.babySeconds(start, at), 13 * 3600);
+      });
+
+      test(
+        'reopening a serialized unanswered session preserves the full time',
+        () {
+          final state = running(mode);
+          updateTimerGuard(state, start.add(timerCheckInterval));
+          final restored = RelayState.fromJson(state.toJson());
+          final at = start.add(const Duration(hours: 7));
+          updateTimerGuard(restored, at);
+          expect(restored.active, isNotNull);
+          expect(restored.babySeconds(start, at), 7 * 3600);
+          expect(
+            restored.active!.firstUnansweredCheckIn!.isAtSameMomentAs(
+              start.add(timerCheckInterval),
+            ),
+            isTrue,
+          );
+        },
+      );
+
+      test(
+        'confirming care restarts reminders without changing recorded time',
+        () {
+          final state = running(mode);
+          updateTimerGuard(state, start.add(timerCheckInterval));
+          final at = start.add(const Duration(hours: 7));
+          updateTimerGuard(state, at, action: 'confirmTimer');
+          expect(state.active!.firstUnansweredCheckIn, isNull);
+          expect(state.babySeconds(start, at), 7 * 3600);
+          expect(
+            timerGuardSnapshot(state, at)!['nextEventAtMillis'],
+            at.add(timerCheckInterval).millisecondsSinceEpoch,
+          );
+        },
+      );
+
+      test(
+        'delayed alarm stops at eighteen hours and requires end-time review',
+        () {
+          final state = running(mode);
+          updateTimerGuard(state, start.add(timerCheckInterval));
+          final cap = start.add(timerBabyAbsoluteLimit);
+          expect(
+            updateTimerGuard(
+              state,
+              cap.subtract(const Duration(microseconds: 1)),
+            ).changed,
+            isTrue,
+          );
+          expect(state.active, isNotNull);
+          updateTimerGuard(state, cap.add(const Duration(hours: 4)));
+          final ended = state.sessions.single;
+          expect(ended.end, cap);
+          expect(ended.autoStopReason, contains('18-hour'));
+          expect(ended.careEndReviewed, isFalse);
+          expect(
+            state.babySeconds(start, cap.add(const Duration(hours: 4))),
+            18 * 3600,
+          );
+          expect(
+            timerGuardSnapshot(state, cap)!['stoppedAtMillis'],
+            cap.millisecondsSinceEpoch,
+          );
+        },
+      );
+
+      test(
+        'recent confirmation cannot extend or revive the eighteen-hour cap',
+        () {
+          final state = running(mode);
+          final cap = start.add(timerBabyAbsoluteLimit);
+          state.active!.lastConfirmedAt = cap.subtract(
+            const Duration(minutes: 1),
+          );
+          expect(
+            timerGuardSnapshot(state, cap)!['nextEventAtMillis'],
+            cap.millisecondsSinceEpoch,
+          );
+          updateTimerGuard(state, cap, action: 'confirmTimer');
+          expect(state.active, isNull);
+          expect(state.sessions.single.end, cap);
+          expect(
+            updateTimerGuard(
+              state,
+              cap.add(const Duration(minutes: 1)),
+              action: 'confirmTimer',
+            ).changed,
+            isFalse,
+          );
+        },
+      );
+
+      test(
+        'manual stop ends care at the chosen moment without an auto reason',
+        () {
+          final state = running(mode);
+          updateTimerGuard(state, start.add(timerCheckInterval));
+          final stop = start.add(const Duration(hours: 7));
+          updateTimerGuard(state, stop, action: 'stopTimer');
+          expect(state.sessions.single.end, stop);
+          expect(state.sessions.single.autoStopReason, isNull);
+        },
+      );
+    });
+  }
+
+  test(
+    'care end-review acknowledgement round-trips without changing legacy data',
+    () {
+      final original = running('all babies');
+      expect(
+        original.toJson()['sessions'].single.containsKey('careEndReviewed'),
+        isFalse,
+      );
+      final restored = RelayState.fromJson(original.toJson());
+      expect(restored.active!.careEndReviewed, isFalse);
+      restored.active!.careEndReviewed = true;
+      final acknowledged = RelayState.fromJson(restored.toJson());
+      expect(acknowledged.active!.careEndReviewed, isTrue);
+      expect(acknowledged.active!.careChildren, original.active!.careChildren);
+    },
+  );
 
   test('a late Yes cannot revive an already expired response window', () {
     final state = running('work');

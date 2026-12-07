@@ -141,6 +141,59 @@ void main() {
     expect(completions.every((result) => result['success'] == true), isTrue);
   });
 
+  for (final baby in [Baby.chloe, Baby.both]) {
+    test('headless guard keeps seven-hour $baby care running', () async {
+      final now = DateTime.now();
+      final start = now.subtract(const Duration(hours: 7));
+      store.state.start(ShiftKind.point, start, baby: baby);
+      store.state.active!
+        ..firstUnansweredCheckIn = start.add(const Duration(hours: 3))
+        ..lastReminderAt = start.add(const Duration(hours: 3));
+      final children = store.state.active!.careChildren;
+      job = action('guard', 'baby-missed-check-$baby');
+      await run();
+      expect(completions.single['success'], isTrue);
+      expect(store.state.active, isNotNull);
+      expect(store.state.active!.careChildren, children);
+      final snapshot = completions.single['snapshot'] as Map;
+      expect(snapshot['status'], 'baby');
+      expect(
+        snapshot['elapsedSeconds'],
+        inInclusiveRange(7 * 3600, 7 * 3600 + 5),
+      );
+      expect((snapshot['guard'] as Map)['responseRequired'], isFalse);
+      expect((snapshot['guard'] as Map)['maxDurationHours'], 18);
+      expect(store.saves, 1);
+    });
+  }
+
+  test(
+    'headless late baby guard saves the eighteen-hour cap for review',
+    () async {
+      final start = DateTime.now().subtract(const Duration(hours: 19));
+      store.state.start(ShiftKind.point, start, baby: Baby.both);
+      store.state.active!
+        ..firstUnansweredCheckIn = start.add(const Duration(hours: 3))
+        ..lastReminderAt = start.add(const Duration(hours: 15));
+      job = action('guard', 'baby-cap-review');
+      await run();
+      expect(completions.single['success'], isTrue);
+      expect(store.state.active, isNull);
+      expect(
+        store.state.sessions.single.end!.isAtSameMomentAs(
+          start.add(const Duration(hours: 18)),
+        ),
+        isTrue,
+      );
+      expect(store.state.sessions.single.careEndReviewed, isFalse);
+      expect(
+        (completions.single['snapshot'] as Map)['message'],
+        contains('review when care ended'),
+      );
+      expect(store.saves, 1);
+    },
+  );
+
   test('an unacknowledged save never publishes the mutated snapshot', () async {
     store.failSave = true;
     job = action('work', 'unconfirmed');

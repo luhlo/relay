@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'alerts.dart';
+import 'baby_time_review.dart';
 import 'app_theme.dart';
 import 'model.dart';
 import 'storage.dart';
@@ -250,7 +251,10 @@ class _RelayHomeState extends State<RelayHome> with WidgetsBindingObserver {
         await store.save(data);
       }
       if (data.active == null && data.sessions.isNotEmpty) {
-        error = data.sessions.last.autoStopReason;
+        final last = data.sessions.last;
+        if (last.kind != ShiftKind.point || !last.careEndReviewed) {
+          error = last.autoStopReason;
+        }
       }
     } catch (loadError, stack) {
       RelayDiagnostics.instance.captureError(
@@ -587,6 +591,9 @@ class _RelayHomeState extends State<RelayHome> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 950;
+    final stoppedCareReview = widget.readOnly
+        ? null
+        : stoppedBabyTimeReviewTarget(data);
     return Scaffold(
       body: SafeArea(
         child: loading
@@ -650,10 +657,16 @@ class _RelayHomeState extends State<RelayHome> with WidgetsBindingObserver {
                                     if (widget.readOnly)
                                       metrics()
                                     else if (page == 0) ...[
+                                      if (data.active == null &&
+                                          stoppedCareReview != null)
+                                        babyTimeReview(stoppedCareReview),
                                       if (data.active?.firstUnansweredCheckIn !=
                                           null)
                                         timerCheckIn(),
                                       dashboard(wide),
+                                      if (data.active != null &&
+                                          stoppedCareReview != null)
+                                        babyTimeReview(stoppedCareReview),
                                     ] else if (page == 1)
                                       schedule()
                                     else
@@ -730,51 +743,123 @@ class _RelayHomeState extends State<RelayHome> with WidgetsBindingObserver {
     ],
   );
 
-  Widget timerCheckIn() => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            data.active!.kind == ShiftKind.point
-                ? 'Are you still taking care of the baby?'
-                : data.active!.interruption != null
-                ? 'Are you still interrupted?'
-                : 'Are you still working?',
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          const Text('Respond within 15 minutes to keep this timer running.'),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: busy
-                ? null
-                : () => change(
-                    () => updateTimerGuard(
-                      data,
-                      DateTime.now(),
-                      action: 'confirmTimer',
-                    ),
-                  ),
-            child: const Text('Yes, keep going'),
-          ),
-          TextButton(
-            onPressed: busy
-                ? null
-                : () => change(
-                    () => updateTimerGuard(
-                      data,
-                      DateTime.now(),
-                      action: 'stopTimer',
-                    ),
-                  ),
-            child: const Text('Stop timer'),
-          ),
-        ],
-      ),
-    ),
+  Widget babyTimeReview(BabyTimeReviewTarget target) => BabyTimeReviewCard(
+    target: target,
+    childLabel: babyTimeReviewLabel(data, target),
+    canContinue: canContinueReviewedBabyTime(data, target, now),
+    busy: busy,
+    onContinue: () => continueBabyTimeAfterReview(target),
+    onChooseEnd: () => chooseBabyTimeEnd(target),
+    onKeepRecordedEnd: () => acknowledgeBabyTimeEnd(target),
   );
+
+  void clearReviewedBabyTimeMessage(BabyTimeReviewTarget target) {
+    if (!mounted ||
+        data.sessions.isEmpty ||
+        error != target.originalStopReason) {
+      return;
+    }
+    final latest = data.sessions.last;
+    if (latest.kind == ShiftKind.point &&
+        latest.start.isAtSameMomentAs(target.start) &&
+        (latest.careEndReviewed ||
+            (latest.end == null && latest.autoStopReason == null))) {
+      setState(() => error = null);
+    }
+  }
+
+  Future<void> continueBabyTimeAfterReview(BabyTimeReviewTarget target) async {
+    if (busy || widget.readOnly || loadFailed) return;
+    if (target.isStopped) {
+      final confirmed = await confirmBabyTimeMissingGap(
+        context,
+        target,
+        DateTime.now(),
+      );
+      if (!confirmed || !mounted) return;
+    }
+    await change(() => continueReviewedBabyTime(data, target, DateTime.now()));
+    clearReviewedBabyTimeMessage(target);
+  }
+
+  Future<void> chooseBabyTimeEnd(BabyTimeReviewTarget target) async {
+    if (busy || widget.readOnly || loadFailed) return;
+    final observedAt = DateTime.now();
+    if (observedAt.isBefore(target.start) ||
+        babyTimeReviewLatestEnd(target, observedAt).isBefore(target.start)) {
+      toast(
+        'Check the saved timer dates and device clock before changing this Baby Time.',
+      );
+      return;
+    }
+    final actualEnd = await showBabyTimeEndReview(
+      context,
+      target: target,
+      now: observedAt,
+    );
+    if (actualEnd == null || !mounted) return;
+    await change(
+      () => finishReviewedBabyTime(data, target, actualEnd, DateTime.now()),
+    );
+    clearReviewedBabyTimeMessage(target);
+  }
+
+  Future<void> acknowledgeBabyTimeEnd(BabyTimeReviewTarget target) async {
+    if (busy || widget.readOnly || loadFailed) return;
+    await change(() => keepRecordedBabyTimeEnd(data, target));
+    clearReviewedBabyTimeMessage(target);
+  }
+
+  Widget timerCheckIn() {
+    final babyReview = babyTimeReviewTarget(data);
+    if (data.active?.kind == ShiftKind.point && babyReview != null) {
+      return babyTimeReview(babyReview);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              data.active!.interruption != null
+                  ? 'Are you still interrupted?'
+                  : 'Are you still working?',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            const Text('Respond within 15 minutes to keep this timer running.'),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () => change(
+                      () => updateTimerGuard(
+                        data,
+                        DateTime.now(),
+                        action: 'confirmTimer',
+                      ),
+                    ),
+              child: const Text('Yes, keep going'),
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () => change(
+                      () => updateTimerGuard(
+                        data,
+                        DateTime.now(),
+                        action: 'stopTimer',
+                      ),
+                    ),
+              child: const Text('Stop timer'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget sidebar() => Container(
     width: 214,
     decoration: BoxDecoration(

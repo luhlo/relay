@@ -117,11 +117,8 @@ void main() {
           home: Scaffold(body: RelayWhatsNewDialog(androidSupported: false)),
         ),
       );
-      expect(
-        find.text('Cancel a baby selection'),
-        findsNothing,
-      );
-      expect(find.text('A look that suits you'), findsOneWidget);
+      expect(find.text('Clearer Android check-ins'), findsNothing);
+      expect(find.text('Baby Time keeps going'), findsOneWidget);
     },
   );
 

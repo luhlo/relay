@@ -83,6 +83,7 @@ class Session {
     this.lastReminderAt,
     this.autoStopReason,
     this.careChildren,
+    this.careEndReviewed = false,
     List<Interruption>? interruptions,
   }) : interruptions = interruptions ?? [];
   final Baby? baby;
@@ -96,6 +97,10 @@ class Session {
   DateTime? end;
   DateTime? lastConfirmedAt, firstUnansweredCheckIn, lastReminderAt;
   String? autoStopReason;
+
+  /// An automatically stopped care session is provisional until its owner
+  /// confirms when care actually ended. Older clients omit this field.
+  bool careEndReviewed;
   final List<Interruption> interruptions;
   Interruption? get interruption =>
       interruptions.isNotEmpty && interruptions.last.end == null
@@ -112,6 +117,7 @@ class Session {
     'firstUnansweredCheckIn': firstUnansweredCheckIn?.toUtc().toIso8601String(),
     'lastReminderAt': lastReminderAt?.toUtc().toIso8601String(),
     'autoStopReason': autoStopReason,
+    if (careEndReviewed) 'careEndReviewed': true,
     if (careChildren != null)
       'careChildren': careChildren!.map((child) => child.name).toList(),
   };
@@ -131,6 +137,7 @@ class Session {
         ? null
         : DateTime.parse(j['lastReminderAt']).toLocal(),
     autoStopReason: j['autoStopReason'] as String?,
+    careEndReviewed: j['careEndReviewed'] == true,
     careChildren: (j['careChildren'] as List?)
         ?.map((child) => Baby.values.byName(child as String))
         .where((child) => child != Baby.both)

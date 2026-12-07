@@ -103,6 +103,8 @@ class RelayTimerGuardTest {
             snapshot(guard(status, reminder = System.currentTimeMillis()))
             val notification = requireNotNull(shadowOf(manager).getNotification(RelayTimerGuard.CHECK_IN_ID))
             assertEquals(title, notification.extras.getString(Notification.EXTRA_TITLE))
+            assertEquals("Reply within 15 minutes to keep the timer going, or stop it now.",
+                notification.extras.getString(Notification.EXTRA_TEXT))
             assertEquals(listOf("Yes, keep going", "Stop"), notification.actions.map { it.title.toString() })
             assertNull(notification.contentIntent)
             for (action in notification.actions) {
@@ -114,6 +116,60 @@ class RelayTimerGuardTest {
             val stop = Intent(shadowOf(notification.actions[1].actionIntent).savedIntent)
             assertEquals("confirmTimer", RelayTimerGuard.consumeRequest(context, yes)?.get("action"))
             assertNull(RelayTimerGuard.consumeRequest(context, stop))
+            assertNull(shadowOf(context).nextStartedActivity)
+        }
+    }
+
+    @Test
+    fun babyReminderKeepsRecordingAndExplainsTheEighteenHourCap() {
+        val at = deadline
+        val state = guard("baby", next = at, reminder = System.currentTimeMillis()) + mapOf(
+            "responseRequired" to false, "maxDurationHours" to 18,
+        )
+        snapshot(state)
+        val notice = requireNotNull(shadowOf(manager).getNotification(RelayTimerGuard.CHECK_IN_ID))
+        val message = "Baby Time keeps recording if you miss this reminder. Tap Stop when care ends. It stops automatically after 18 hours."
+        assertEquals(message, notice.extras.getString(Notification.EXTRA_TEXT))
+        assertEquals(message, notice.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString())
+        assertEquals(at, alarms.peekNextScheduledAlarm()?.triggerAtMs)
+        assertNull(notice.contentIntent)
+        assertEquals(listOf("Yes, keep going", "Stop"), notice.actions.map { it.title.toString() })
+        val stop = notice.actions[1].actionIntent
+        assertTrue(shadowOf(stop).isBroadcast)
+        assertTrue(shadowOf(stop).isImmutable)
+        assertEquals("stopTimer", RelayTimerGuard.consumeRequest(context,
+            Intent(shadowOf(stop).savedIntent))?.get("action"))
+        assertNull(shadowOf(context).nextStartedActivity)
+    }
+
+    @Test
+    fun changingBabyResponsePolicyOrCapReplacesTheExistingWarningAndCapabilities() {
+        val reminder = System.currentTimeMillis()
+        for ((priorResponseRequired, priorCap) in listOf(true to 18, false to 20)) {
+            RelayWidgetProvider.clear(context)
+            val original = guard("baby", reminder = reminder) + mapOf(
+                "responseRequired" to priorResponseRequired, "maxDurationHours" to priorCap,
+            )
+            snapshot(original)
+            val oldNotice = requireNotNull(shadowOf(manager).getNotification(RelayTimerGuard.CHECK_IN_ID))
+            val retained = oldNotice.actions.map { it.actionIntent }
+            val revised = original + mapOf("responseRequired" to false, "maxDurationHours" to 18)
+            snapshot(revised)
+            val updated = requireNotNull(shadowOf(manager).getNotification(RelayTimerGuard.CHECK_IN_ID))
+            assertNotSame(oldNotice, updated)
+            assertTrue(updated.extras.getString(Notification.EXTRA_TEXT)!!.contains("keeps recording"))
+            assertTrue(updated.extras.getString(Notification.EXTRA_TEXT)!!.contains("18 hours"))
+            for ((index, oldAction) in retained.withIndex()) {
+                assertNotEquals(oldAction, updated.actions[index].actionIntent)
+                try {
+                    oldAction.send()
+                    fail("Changing a reminder policy must cancel old check-in capabilities")
+                } catch (_: PendingIntent.CanceledException) { }
+            }
+            snapshot(revised)
+            assertSame(updated, shadowOf(manager).getNotification(RelayTimerGuard.CHECK_IN_ID))
+            assertEquals("confirmTimer", RelayTimerGuard.consumeRequest(context,
+                Intent(shadowOf(updated.actions[0].actionIntent).savedIntent))?.get("action"))
             assertNull(shadowOf(context).nextStartedActivity)
         }
     }
@@ -136,6 +192,49 @@ class RelayTimerGuardTest {
         snapshot(stopped)
         assertSame(notice, shadowOf(manager).getNotification(RelayTimerGuard.STOPPED_ID))
         assertTrue(alarms.scheduledAlarms.isEmpty())
+    }
+
+    @Test
+    fun acknowledgingABabyStopClearsItsNoticeOnlyForTheCurrentAccount() {
+        snapshot(guard("baby", next = null,
+            stoppedReason = "Baby Time stopped after the 18-hour time limit.",
+            stoppedAt = System.currentTimeMillis()))
+        val notice = requireNotNull(shadowOf(manager).getNotification(RelayTimerGuard.STOPPED_ID))
+
+        RelayTimerGuard.sync(context, mapOf("context" to "cloud:another-parent", "guard" to null))
+        assertSame(notice, shadowOf(manager).getNotification(RelayTimerGuard.STOPPED_ID))
+
+        // Dart omits the guard after the user reviews the recorded Baby Time.
+        snapshot(null)
+        assertNull(shadowOf(manager).getNotification(RelayTimerGuard.STOPPED_ID))
+        assertNull(shadowOf(manager).getNotification(RelayTimerGuard.CHECK_IN_ID))
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+        RelayTimerGuard.restore(context)
+        assertNull(shadowOf(manager).getNotification(RelayTimerGuard.STOPPED_ID))
+    }
+
+    @Test
+    fun resumedOrNewTimersClearAnOldStopNoticeButCanNotifyALaterStop() {
+        val stoppedAt = System.currentTimeMillis()
+        for (resumedSession in listOf(started, "2026-12-07T19:00:00.000Z")) {
+            RelayWidgetProvider.clear(context)
+            snapshot(guard("baby", next = null,
+                stoppedReason = "No response within 15 minutes.", stoppedAt = stoppedAt))
+            assertNotNull(shadowOf(manager).getNotification(RelayTimerGuard.STOPPED_ID))
+            val nextAt = deadline
+            snapshot(guard("baby", next = nextAt, session = resumedSession) + mapOf(
+                "responseRequired" to false, "maxDurationHours" to 18,
+            ))
+            assertNull(shadowOf(manager).getNotification(RelayTimerGuard.STOPPED_ID))
+            assertEquals(nextAt, alarms.peekNextScheduledAlarm()?.triggerAtMs)
+            RelayTimerGuard.restore(context)
+            assertNull(shadowOf(manager).getNotification(RelayTimerGuard.STOPPED_ID))
+
+            snapshot(guard("baby", next = null, session = resumedSession,
+                stoppedReason = "Baby Time stopped after the 18-hour time limit.",
+                stoppedAt = stoppedAt + 60_000))
+            assertNotNull(shadowOf(manager).getNotification(RelayTimerGuard.STOPPED_ID))
+        }
     }
 
     @Test

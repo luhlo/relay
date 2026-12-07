@@ -556,7 +556,11 @@ const _relayFaqs = [
   ),
   (
     'Why did my timer stop?',
-    'Relay checks in every three hours. Respond within 15 minutes to keep tracking. An unanswered check-in stops the timer; a 12-hour no-response limit and an absolute 20-hour session limit also apply. If Android delays a notification or a cloud connection is unavailable, Relay applies the recorded deadline when it can next run and save.',
+    'Relay checks in every three hours. Baby Time keeps recording through missed check-ins and stops at 18 hours. When you return after missed reminders, Relay asks whether you are still caring or when care ended. Work Time and interruptions stop after an unanswered 15-minute check-in, after 12 hours without confirmation, or at the 20-hour session limit. If Android delays a notification, the safety limit still applies when Relay next runs.',
+  ),
+  (
+    'What if I forgot to end Baby Time?',
+    'When Relay asks about missed check-ins, choose whether you are still caring or when care actually ended. The first missed check-in can be a suggested end time, but Relay never assumes it is correct. Check the date and time, change them if needed, then confirm. Reviewing an end time does not change the children originally included in the session.',
   ),
   (
     'Does an interruption move my schedule?',

@@ -24,7 +24,7 @@ Future<void> tapButton(WidgetTester tester, String label) async {
 }
 
 void main() {
-  testWidgets('check-ins explain response window and stop limits', (
+  testWidgets('check-ins distinguish care reminders from work stop limits', (
     tester,
   ) async {
     await mount(
@@ -33,6 +33,15 @@ void main() {
     );
     expect(find.text('Timer check-ins'), findsOneWidget);
     expect(find.textContaining('every 3 hours'), findsOneWidget);
+    expect(find.text('Baby Time'), findsOneWidget);
+    expect(
+      find.text(
+        'Baby Time keeps recording if you miss a check-in. It stops at 18 hours.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('you confirm or change it'), findsOneWidget);
+    expect(find.text('Work Time and interruptions'), findsOneWidget);
     expect(find.textContaining('within 15 minutes'), findsOneWidget);
     expect(
       find.textContaining('12 hours without confirmation'),
@@ -45,6 +54,38 @@ void main() {
     );
     expect(find.text('Enable timer notifications'), findsNothing);
     expect(find.byType(Switch), findsNothing);
+  });
+
+  testWidgets('care and work guidance fits a small screen with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: const Scaffold(
+          body: SingleChildScrollView(
+            child: TimerGuardSettings(
+              responseMinutes: 15,
+              androidSupported: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.text('Check-in notifications are available in the Android app.'),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('notification permission stays independent of exact alarms', (

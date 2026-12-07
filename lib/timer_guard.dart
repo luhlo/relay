@@ -4,6 +4,7 @@ const timerGuardResponseMinutes = 15;
 const timerCheckInterval = Duration(hours: 3);
 const timerNoResponseLimit = Duration(hours: 12);
 const timerAbsoluteLimit = Duration(hours: 20);
+const timerBabyAbsoluteLimit = Duration(hours: 18);
 
 class TimerGuardResult {
   const TimerGuardResult({this.changed = false});
@@ -25,16 +26,24 @@ TimerGuardResult updateTimerGuard(
     return const TimerGuardResult();
   }
   final lastConfirmed = session.lastConfirmedAt ?? session.start;
+  final requiresResponse = session.kind != ShiftKind.point;
+  final absoluteLimit = requiresResponse
+      ? timerAbsoluteLimit
+      : timerBabyAbsoluteLimit;
+  final nextCheck = (session.lastReminderAt ?? lastConfirmed).add(
+    timerCheckInterval,
+  );
   final limits = <(DateTime, String)>[
     (
-      session.start.add(timerAbsoluteLimit),
-      'Timer stopped after the 20-hour time limit.',
+      session.start.add(absoluteLimit),
+      requiresResponse ? 'Timer stopped after the 20-hour time limit.' : 'Baby Time stopped after the 18-hour limit. Please review when care ended.',
     ),
-    (
-      lastConfirmed.add(timerNoResponseLimit),
-      'Timer stopped after 12 hours without a response.',
-    ),
-    if (session.firstUnansweredCheckIn != null)
+    if (requiresResponse)
+      (
+        lastConfirmed.add(timerNoResponseLimit),
+        'Timer stopped after 12 hours without a response.',
+      ),
+    if (requiresResponse && session.firstUnansweredCheckIn != null)
       (
         session.firstUnansweredCheckIn!.add(
           const Duration(minutes: timerGuardResponseMinutes),
@@ -46,7 +55,11 @@ TimerGuardResult updateTimerGuard(
   if (!now.isBefore(cutoff.$1)) {
     // Older app versions could have recorded an interruption past the cap.
     session.interruptions.removeWhere((i) => !i.start.isBefore(cutoff.$1));
+    if (!requiresResponse && !nextCheck.isAfter(cutoff.$1)) {
+      session.firstUnansweredCheckIn ??= nextCheck;
+    }
     state.finish(cutoff.$1, reason: cutoff.$2);
+    if (!requiresResponse) session.careEndReviewed = false;
     return const TimerGuardResult(changed: true);
   }
   if (action == 'confirmTimer') {
@@ -59,11 +72,11 @@ TimerGuardResult updateTimerGuard(
     state.finish(now);
     return const TimerGuardResult(changed: true);
   }
-  final nextCheck = (session.lastReminderAt ?? lastConfirmed).add(
-    timerCheckInterval,
-  );
   if (!now.isBefore(nextCheck)) {
-    session.firstUnansweredCheckIn ??= now;
+    // For childcare this is a proposed review time, never a stop deadline.
+    // Retain the scheduled check-in even if the OS/browser resumes late;
+    // the UI identifies it as a suggestion requiring the person's approval.
+    session.firstUnansweredCheckIn ??= requiresResponse ? now : nextCheck;
     session.lastReminderAt = now;
     return const TimerGuardResult(changed: true);
   }
@@ -77,6 +90,7 @@ Map<String, dynamic>? timerGuardSnapshot(RelayState state, DateTime now) {
       return null;
     }
     final last = state.sessions.last;
+    if (last.kind == ShiftKind.point && last.careEndReviewed) return null;
     return {
       'sessionStart': last.start.toUtc().toIso8601String(),
       'stoppedReason': last.autoStopReason,
@@ -84,11 +98,15 @@ Map<String, dynamic>? timerGuardSnapshot(RelayState state, DateTime now) {
     };
   }
   final confirmed = session.lastConfirmedAt ?? session.start;
+  final requiresResponse = session.kind != ShiftKind.point;
+  final absoluteLimit = requiresResponse
+      ? timerAbsoluteLimit
+      : timerBabyAbsoluteLimit;
   final deadlines = [
-    session.start.add(timerAbsoluteLimit),
-    confirmed.add(timerNoResponseLimit),
+    session.start.add(absoluteLimit),
+    if (requiresResponse) confirmed.add(timerNoResponseLimit),
     (session.lastReminderAt ?? confirmed).add(timerCheckInterval),
-    if (session.firstUnansweredCheckIn != null)
+    if (requiresResponse && session.firstUnansweredCheckIn != null)
       session.firstUnansweredCheckIn!.add(
         const Duration(minutes: timerGuardResponseMinutes),
       ),
@@ -97,6 +115,8 @@ Map<String, dynamic>? timerGuardSnapshot(RelayState state, DateTime now) {
     'sessionStart': session.start.toUtc().toIso8601String(),
     'nextEventAtMillis': deadlines.first.millisecondsSinceEpoch,
     'lastReminderAtMillis': session.lastReminderAt?.millisecondsSinceEpoch,
+    'responseRequired': requiresResponse,
+    'maxDurationHours': absoluteLimit.inHours,
     'status': session.kind == ShiftKind.point
         ? 'baby'
         : session.interruption != null

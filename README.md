@@ -74,11 +74,19 @@ The interruption stopwatch runs separately while actual work time stays paused.
 Signed-in Settings shows the account's email address.
 
 Relay checks in every three hours for work, interruptions, and childcare.
-**Yes, keep going** starts the next three-hour interval; **Stop** ends tracking.
-An unanswered check-in stops tracking after 15 minutes. A twelve-hour
-unconfirmed limit covers missed/deferred checks, and no session can exceed
-twenty hours, including interruptions. Late jobs save the original stop deadline
-and notify the user why the timer stopped.
+Baby Time keeps recording when a check-in goes unanswered, for an individual
+child or All children. It stops automatically at eighteen hours. When the user
+returns after missed reminders, Relay asks whether care is still ongoing or when
+it actually ended. The first unanswered check-in may be suggested as an end time,
+but the user must confirm or change it; missing a reminder never shortens care
+history automatically. A reviewed session keeps its original child selection.
+
+Work Time and interruptions retain the fifteen-minute response window: an
+unanswered check-in stops tracking. A twelve-hour unconfirmed limit covers
+missed/deferred checks, and work sessions cannot exceed twenty hours, including
+interruptions. Confirming activity starts the next three-hour check-in interval.
+Late jobs save the original safety deadline and notify the user why tracking
+stopped.
 
 In Settings, enable **Check-in notifications** and **Allow precise timer alerts**.
 If exact alarms are not allowed, Android may defer alerts; stored stop deadlines

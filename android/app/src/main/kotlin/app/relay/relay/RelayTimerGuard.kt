@@ -41,6 +41,7 @@ object RelayTimerGuard {
         if (raw == null) {
             cancelAlarm(context)
             cancelCheckIn(context)
+            notifications(context).cancel(STOPPED_ID)
             preferences(context).edit().putString("context", source).remove("guard").commit()
             return
         }
@@ -94,6 +95,7 @@ object RelayTimerGuard {
         val stoppedAt = positiveLong(guard, "stoppedAtMillis")
         val nextAt = positiveLong(guard, "nextEventAtMillis")
         if (sessionStart != null && nextAt != null && stoppedReason == null) {
+            notifications(context).cancel(STOPPED_ID)
             schedule(context, source, sessionStart, nextAt)
         } else cancelAlarm(context)
 
@@ -116,7 +118,12 @@ object RelayTimerGuard {
             return
         }
         val status = guard.optString("status", "work")
-        val stamp = "$source:$sessionStart:$status:$reminder"
+        // Dart owns the deadlines. Old persisted snapshots still require a
+        // response until the updated app/background engine supplies its policy.
+        val responseRequired = status != "baby" || guard.optBoolean("responseRequired", true)
+        val maxDurationHours = (guard.opt("maxDurationHours") as? Number)?.toInt()
+            ?.takeIf { it in 1..24 } ?: 20
+        val stamp = "$source:$sessionStart:$status:$reminder:$responseRequired:$maxDurationHours"
         if (preferences(context).getString("reminderPosted", null) == stamp || !canNotify(context)) return
         revokeNotificationActions(context)
         val token = UUID.randomUUID().toString()
@@ -126,10 +133,15 @@ object RelayTimerGuard {
             "interrupted" -> "Still interrupted?"
             else -> "Are you still working?"
         }
+        val message = if (responseRequired) {
+            "Reply within 15 minutes to keep the timer going, or stop it now."
+        } else {
+            "Baby Time keeps recording if you miss this reminder. Tap Stop when care ends. It stops automatically after $maxDurationHours hours."
+        }
         val notification = builder(context)
             .setContentTitle(question)
-            .setContentText("Reply within 15 minutes to keep the timer going, or stop it now.")
-            .setStyle(Notification.BigTextStyle().bigText("Reply within 15 minutes to keep the timer going, or stop it now."))
+            .setContentText(message)
+            .setStyle(Notification.BigTextStyle().bigText(message))
             .setAutoCancel(false)
             .addAction(Notification.Action.Builder(
                 Icon.createWithResource(context, R.drawable.ic_notification), "Yes, keep going",
