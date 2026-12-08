@@ -408,7 +408,7 @@ void main() {
       expect(find.text('Still taking care of the children?'), findsOneWidget);
       expect(store.state.active, isNotNull);
       expect(
-        store.state.babySeconds(start, DateTime.now()),
+        store.state.babySeconds(start, DateTime.now(), endDay: DateTime.now()),
         greaterThanOrEqualTo(7 * 3600),
       );
       await tester.ensureVisible(
@@ -493,7 +493,7 @@ void main() {
     expect(store.state.sessions, hasLength(1));
     expect(store.state.active!.start.isAtSameMomentAs(start), isTrue);
     expect(
-      store.state.babySeconds(start, DateTime.now()),
+      store.state.babySeconds(start, DateTime.now(), endDay: DateTime.now()),
       greaterThanOrEqualTo(7 * 3600),
     );
     await tester.pumpWidget(const SizedBox());
