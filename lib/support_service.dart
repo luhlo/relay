@@ -1,6 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-const relaySupportVersion = '1.20.0+25';
+const relaySupportVersion = '1.20.1+26';
 
 class RelaySupportException implements Exception {
   const RelaySupportException(this.message);

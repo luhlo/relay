@@ -154,7 +154,7 @@ void applyWidgetAction(
     final current = widgetSnapshot(state, context, now);
     if (current['sessionStart'] != action['sessionStart'] ||
         current['status'] != action['expectedStatus']) {
-      throw ArgumentError('Your shift changed. The widget has been refreshed.');
+      throw ArgumentError('Your timer changed. The widget has been refreshed.');
     }
   }
   switch (kind) {

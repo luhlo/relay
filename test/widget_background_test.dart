@@ -107,8 +107,13 @@ void main() {
       job = action('work', 'work-1');
       await run();
       expect(store.state.active?.kind, ShiftKind.focus);
+      expect(store.state.shifts, isEmpty);
+      expect(store.state.activeShift, isNull);
       expect(completions.last['success'], isTrue);
       expect((completions.last['snapshot'] as Map)['status'], 'work');
+      final guard = (completions.last['snapshot'] as Map)['guard'] as Map;
+      expect(guard['responseRequired'], isTrue);
+      expect(guard['maxDurationHours'], 20);
 
       job = action('interruption', 'interruption-1');
       await run();
@@ -125,8 +130,35 @@ void main() {
       expect(store.saves, 3);
       expect(completions, hasLength(3));
       expect(store.state.lastWidgetRequestId, 'end-1');
+      expect(store.state.shifts, isEmpty);
     },
   );
+
+  for (final babyIndex in [0, -1]) {
+    test(
+      'headless Baby Time $babyIndex starts without planning a shift',
+      () async {
+        job = {
+          ...action('baby', 'manual-baby-$babyIndex'),
+          'babyIndex': babyIndex,
+        };
+        await run();
+        expect(completions.single['success'], isTrue);
+        expect(store.state.active?.kind, ShiftKind.point);
+        expect(
+          store.state.active?.baby,
+          babyIndex == -1 ? Baby.both : Baby.chloe,
+        );
+        expect(store.state.shifts, isEmpty);
+        expect(store.state.activeShift, isNull);
+        final snapshot = completions.single['snapshot'] as Map;
+        expect(snapshot['status'], 'baby');
+        expect((snapshot['guard'] as Map)['responseRequired'], isFalse);
+        expect((snapshot['guard'] as Map)['maxDurationHours'], 18);
+        expect(store.saves, 1);
+      },
+    );
+  }
 
   test('a retried receipt never toggles or saves a second time', () async {
     store.state.start(ShiftKind.focus, DateTime.now());
@@ -146,6 +178,8 @@ void main() {
       final now = DateTime.now();
       final start = now.subtract(const Duration(hours: 7));
       store.state.start(ShiftKind.point, start, baby: baby);
+      expect(store.state.shifts, isEmpty);
+      expect(store.state.activeShift, isNull);
       store.state.active!
         ..firstUnansweredCheckIn = start.add(const Duration(hours: 3))
         ..lastReminderAt = start.add(const Duration(hours: 3));
@@ -163,6 +197,7 @@ void main() {
       );
       expect((snapshot['guard'] as Map)['responseRequired'], isFalse);
       expect((snapshot['guard'] as Map)['maxDurationHours'], 18);
+      expect(store.state.shifts, isEmpty);
       expect(store.saves, 1);
     });
   }

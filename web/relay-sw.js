@@ -1,5 +1,5 @@
 /* Public app-shell cache. Never cache auth, RPCs, feedback, or account records. */
-const CACHE = 'relay-shell-1.20.0-25';
+const CACHE = 'relay-shell-1.20.1-26';
 const CORE = [
   './', 'index.html', 'flutter_bootstrap.js', 'main.dart.js',
   'manifest.json', 'favicon.png',

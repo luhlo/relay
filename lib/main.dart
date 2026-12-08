@@ -934,7 +934,7 @@ class _RelayHomeState extends State<RelayHome> with WidgetsBindingObserver {
               ),
               SizedBox(height: 6),
               Text(
-                'One shift at a time.\nYou’ve got this.',
+                'One moment at a time.\nYou’ve got this.',
                 style: TextStyle(color: muted, fontSize: 12, height: 1.7),
               ),
             ],
@@ -1171,6 +1171,8 @@ class _RelayHomeState extends State<RelayHome> with WidgetsBindingObserver {
                       ? 'LIFE HAPPENS'
                       : s == null
                       ? 'A FRESH START'
+                      : block == null
+                      ? 'CURRENT TIMER'
                       : 'CURRENT SHIFT',
                   style: TextStyle(
                     color: fg.withValues(alpha: .85),
@@ -1228,7 +1230,7 @@ class _RelayHomeState extends State<RelayHome> with WidgetsBindingObserver {
             interrupted
                 ? 'Take care of what matters. We’ll keep track.'
                 : s == null
-                ? 'Choose your shift. We’ll take care of the clock.'
+                ? 'Choose Focus or Baby Time. We’ll keep the time.'
                 : focus
                 ? 'Your time to focus. Please do not disturb.'
                 : s.baby == null
@@ -1304,10 +1306,12 @@ class _RelayHomeState extends State<RelayHome> with WidgetsBindingObserver {
                 Expanded(
                   child: Text(
                     block == null
-                        ? 'No rush. Start with one shift.'
+                        ? s == null
+                              ? 'Start whenever you’re ready.'
+                              : 'No scheduled end time'
                         : due
-                        ? 'Handoff due · choose your next shift'
-                        : 'Next handoff at ${timeText(block.end)}',
+                        ? 'Scheduled handoff passed · timer still running'
+                        : 'Scheduled handoff at ${timeText(block.end)}',
                     style: TextStyle(
                       color: fg,
                       fontSize: 12,
@@ -1322,14 +1326,16 @@ class _RelayHomeState extends State<RelayHome> with WidgetsBindingObserver {
                           ? null
                           : () => change(
                               () => data.finish(DateTime.now()),
-                              message: 'Shift complete. Your time is saved.',
+                              message: block == null
+                                  ? 'Timer ended. Your time is saved.'
+                                  : 'Shift complete. Your time is saved.',
                               offerRating: true,
                             ),
                       style: TextButton.styleFrom(
                         foregroundColor: fg,
                         minimumSize: const Size(48, 48),
                       ),
-                      child: const Text('End shift'),
+                      child: Text(block == null ? 'End timer' : 'End shift'),
                     ),
                   ),
               ],
@@ -1486,31 +1492,33 @@ class _RelayHomeState extends State<RelayHome> with WidgetsBindingObserver {
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: busy
-                ? null
-                : () => change(
-                    data.push,
-                    message: 'Added 15 minutes. Overlapping blocks and reminders moved with you.',
-                  ),
-            icon: const Icon(Icons.more_time),
-            label: const Text(
-              'Push 15 Mins',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 64),
-              foregroundColor: ink,
-              side: BorderSide(color: colors.outlineVariant),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+        if (data.activeShift != null) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => change(
+                      data.push,
+                      message: 'Added 15 minutes. Overlapping blocks and reminders moved with you.',
+                    ),
+              icon: const Icon(Icons.more_time),
+              label: const Text(
+                'Push 15 Mins',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 64),
+                foregroundColor: ink,
+                side: BorderSide(color: colors.outlineVariant),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -1626,7 +1634,7 @@ class _RelayHomeState extends State<RelayHome> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 8),
             Text(
-              'Map out a shift, or start one now. There’s no perfect plan.',
+              'Plan a shift here, or use a timer without a schedule.',
               style: TextStyle(color: muted, fontSize: 12, height: 1.7),
             ),
             const SizedBox(height: 12),

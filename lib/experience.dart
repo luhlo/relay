@@ -159,12 +159,12 @@ class _RelayIntroductionDialogState extends State<RelayIntroductionDialog> {
       (
         Icons.center_focus_strong,
         'Make room for your time',
-        'Start Focus for work or personal time. Tap Interruption when something comes up, then Resume when you’re ready. Relay keeps focused and interrupted time separate.',
+        'Start Focus for work or personal time, with or without a scheduled shift. Tap Interruption when something comes up, then Resume when you’re ready. Relay keeps focused and interrupted time separate.',
       ),
       (
         Icons.child_care,
         'Care for your people',
-        'Start Baby Time and choose a child or All children. Add names in Settings, or leave them blank to use Baby 1, Baby 2 and so on. Plan handoffs together in Schedule.',
+        'Start Baby Time and choose a child or All children. Add names in Settings, or leave them blank to use Baby 1, Baby 2 and so on. Planning handoffs in Schedule is optional.',
       ),
       (
         android ? Icons.widgets_outlined : Icons.insights_outlined,
@@ -531,6 +531,10 @@ class _RelayExperienceSettingsState extends State<RelayExperienceSettings> {
 
 const _relayFaqs = [
   (
+    'Do I need to schedule a shift before starting a timer?',
+    'No. Start Focus or Baby Time whenever you need it. A timer does not create a scheduled shift or handoff time. Only shifts you add in Schedule have planned start and end times and handoff alerts. A planned handoff does not stop the timer; end it when you finish. Timer check-ins still apply.',
+  ),
+  (
     'What is counted as focused time?',
     'Start Focus when you want work or personal time. Interruption pauses actual focus and starts a separate interruption timer. Resume returns to focus. Total work is actual focus plus interrupted time.',
   ),
@@ -564,7 +568,7 @@ const _relayFaqs = [
   ),
   (
     'Does an interruption move my schedule?',
-    'An interruption records lost focus time. Use Push 15 Mins to move the current schedule block forward by 15 minutes when you want to adjust the handoff.',
+    'An interruption records lost focus time without changing your schedule. For a scheduled shift, Push 15 Mins moves the current block forward by 15 minutes to adjust the handoff. It is not shown for a timer without a scheduled shift.',
   ),
   (
     'Does Google Calendar sync both ways?',

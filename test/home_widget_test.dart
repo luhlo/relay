@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:relay/home_widget.dart';
 import 'package:relay/model.dart';
+import 'package:relay/timer_guard.dart';
 
 void main() {
   final start = DateTime(2026, 10, 31, 9);
@@ -15,6 +16,8 @@ void main() {
   test('widget Work Time, interruption, resume and end preserve lost time', () {
     final state = RelayState();
     applyWidgetAction(state, action(state, 'work', start), 'local', start);
+    expect(state.shifts, isEmpty);
+    expect(state.activeShift, isNull);
     final interruptedAt = start.add(const Duration(minutes: 10));
     applyWidgetAction(
       state,
@@ -58,8 +61,41 @@ void main() {
     applyWidgetAction(state, action(state, 'end', end), 'local', end);
     expect(state.actualSeconds(start, end), 1200);
     expect(state.lostSeconds(start, end), 600);
+    expect(state.shifts, isEmpty);
+    expect(state.scheduledSeconds(start), 0);
     expect(widgetSnapshot(state, 'local', end)['status'], 'idle');
   });
+
+  for (final babyIndex in [0, -1]) {
+    test('manual widget Baby Time $babyIndex needs no scheduled shift', () {
+      final state = RelayState(childNames: ['Ava', 'Noah']);
+      applyWidgetAction(
+        state,
+        {...action(state, 'baby', start), 'babyIndex': babyIndex},
+        'local',
+        start,
+      );
+      expect(state.shifts, isEmpty);
+      expect(state.activeShift, isNull);
+
+      final firstCheck = start.add(const Duration(hours: 3));
+      updateTimerGuard(state, firstCheck);
+      final sevenHours = start.add(const Duration(hours: 7));
+      updateTimerGuard(state, sevenHours);
+      final snapshot = widgetSnapshot(state, 'local', sevenHours);
+      expect(snapshot['status'], 'baby');
+      expect(snapshot['elapsedSeconds'], 7 * 3600);
+      expect((snapshot['guard'] as Map)['responseRequired'], isFalse);
+      expect((snapshot['guard'] as Map)['maxDurationHours'], 18);
+      expect(state.shifts, isEmpty);
+
+      final cap = start.add(const Duration(hours: 18));
+      updateTimerGuard(state, cap);
+      expect(state.active, isNull);
+      expect(state.sessions.single.end, cap);
+      expect(state.shifts, isEmpty);
+    });
+  }
 
   test('widget snapshots carry saved colors and app-matching defaults', () {
     final state = RelayState();
@@ -130,7 +166,13 @@ void main() {
       applyWidgetAction(state, stale, 'local', start);
       expect(
         () => applyWidgetAction(state, stale, 'local', start),
-        throwsArgumentError,
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            contains('Your timer changed'),
+          ),
+        ),
       );
       final staleEnd = action(state, 'end', start);
       state.finish(start.add(const Duration(minutes: 1)));

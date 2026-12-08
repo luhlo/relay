@@ -1,6 +1,6 @@
 # Relay
 
-Relay is a one-handed family shift tracker for focus time, childcare handoffs, interruptions, schedules, and shared household insights.
+Relay is a one-handed family time tracker for focus time, childcare handoffs, interruptions, schedules, and shared household insights.
 
 The Flutter app targets Android and the web. Supabase provides authentication and household data storage. The production PWA is deployed to GitHub Pages at [relay.luhlo.com](https://relay.luhlo.com/).
 
@@ -17,6 +17,15 @@ node tool/test_service_worker.mjs build/web
 Pushing `main` runs the Pages workflow and deploys the PWA.
 The finish step validates every precached file and retains the legacy Flutter
 service-worker URL so installed PWAs can migrate to Relay's offline shell safely.
+
+## Timers and scheduled shifts
+
+Start Focus or Baby Time whenever you need it, without planning a shift first.
+Starting a timer does not add a schedule block or invent a handoff time.
+Only shifts you add in **Schedule** have planned start and end times and handoff
+alerts. A timer can use a matching shift that is already scheduled for that time.
+**Push 15 Mins** appears only for a scheduled shift. Reaching a planned handoff
+does not end the timer; end it yourself or follow the timer check-ins below.
 
 ## Android home-screen widget
 

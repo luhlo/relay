@@ -182,22 +182,134 @@ void main() {
       ),
       1200,
     );
-    expect(data.scheduledSeconds(start), 1800);
-    expect(data.scheduledSeconds(DateTime(2026, 9, 20)), 1800);
+    expect(data.scheduledSeconds(start), 0);
+    expect(data.scheduledSeconds(DateTime(2026, 9, 20)), 0);
   });
-  test('quick-start ends at the next planned block', () {
+  test(
+    'manual timer runs past a later planned block without inventing a shift',
+    () {
+      final data = RelayState(
+        shifts: [
+          Shift(
+            id: 1,
+            kind: ShiftKind.point,
+            start: day.add(const Duration(minutes: 20)),
+            end: day.add(const Duration(hours: 1)),
+          ),
+        ],
+      );
+      data.start(ShiftKind.focus, day);
+      expect(data.activeShift, isNull);
+      expect(data.active!.shiftId, 0);
+      expect(data.shifts, hasLength(1));
+      final restored = RelayState.fromJson(data.toJson());
+      expect(restored.activeShift, isNull);
+      expect(restored.active!.shiftId, 0);
+      expect(
+        restored.totalWorkSeconds(day, day.add(const Duration(hours: 2))),
+        7200,
+      );
+      expect(restored.active!.end, isNull);
+      expect(restored.shifts, hasLength(1));
+    },
+  );
+  test('manual timers record actual time without adding scheduled minutes', () {
+    for (final kind in ShiftKind.values) {
+      final data = RelayState()..start(kind, day, baby: Baby.both);
+      expect(data.active!.shiftId, 0);
+      expect(data.activeShift, isNull);
+      expect(data.shifts, isEmpty);
+      data.push();
+      expect(data.shifts, isEmpty);
+      expect(data.scheduledSeconds(day), 0);
+      data.finish(day.add(const Duration(hours: 7)));
+      expect(
+        kind == ShiftKind.focus
+            ? data.totalWorkSeconds(day, day.add(const Duration(hours: 7)))
+            : data.babySeconds(day, day.add(const Duration(hours: 7))),
+        25200,
+      );
+    }
+  });
+  test('timer associates only with a matching planned shift', () {
     final data = RelayState(
       shifts: [
         Shift(
           id: 1,
-          kind: ShiftKind.point,
-          start: day.add(const Duration(minutes: 20)),
+          kind: ShiftKind.focus,
+          start: day,
           end: day.add(const Duration(hours: 1)),
         ),
       ],
     );
-    data.start(ShiftKind.focus, day);
-    expect(data.activeShift!.end, day.add(const Duration(minutes: 20)));
+    data.start(ShiftKind.point, day, baby: Baby.chloe);
+    expect(data.active!.shiftId, 0);
+    expect(data.activeShift, isNull);
+    data.start(ShiftKind.focus, day.add(const Duration(minutes: 10)));
+    expect(data.active!.shiftId, 1);
+    expect(data.activeShift, same(data.shifts.single));
+    expect(data.shifts, hasLength(1));
+  });
+  test('adding a plan does not silently assign a running manual timer', () {
+    final data = RelayState()..start(ShiftKind.point, day, baby: Baby.chloe);
+    data.putShift(
+      Shift(
+        id: 1,
+        kind: ShiftKind.point,
+        start: day,
+        end: day.add(const Duration(hours: 1)),
+      ),
+    );
+    data.start(
+      ShiftKind.point,
+      day.add(const Duration(minutes: 5)),
+      baby: Baby.chloe,
+    );
+    expect(data.sessions, hasLength(1));
+    expect(data.active!.start, day);
+    expect(data.activeShift, isNull);
+    expect(data.active!.shiftId, 0);
+  });
+  test(
+    'old schedule records and session links stay unchanged after restart',
+    () {
+      final data = RelayState(
+        shifts: [
+          Shift(
+            id: 7,
+            kind: ShiftKind.point,
+            start: day,
+            end: day.add(const Duration(hours: 1)),
+          ),
+        ],
+        sessions: [
+          Session(
+            shiftId: 7,
+            kind: ShiftKind.point,
+            start: day,
+            baby: Baby.both,
+          ),
+        ],
+      );
+      final restored = RelayState.fromJson(data.toJson());
+      expect(restored.active!.shiftId, 7);
+      expect(restored.activeShift!.id, 7);
+      expect(restored.shifts.single.toJson(), data.shifts.single.toJson());
+    },
+  );
+  test('manual sentinel cannot attach to an imported zero-id block', () {
+    final data = RelayState(
+      shifts: [
+        Shift(
+          id: 0,
+          kind: ShiftKind.focus,
+          start: day,
+          end: day.add(const Duration(hours: 1)),
+        ),
+      ],
+      sessions: [Session(shiftId: 0, kind: ShiftKind.focus, start: day)],
+    );
+    expect(data.activeShift, isNull);
   });
   test('deleting schedule does not erase actual focus history', () {
     final data = RelayState();

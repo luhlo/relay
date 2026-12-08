@@ -91,6 +91,9 @@ class Session {
   /// Children included when All children started; later additions do not
   /// receive childcare time recorded before they joined the family.
   List<Baby>? careChildren;
+
+  /// Zero means this timer was started without a scheduled shift. Positive
+  /// IDs refer to a planned block; keep the integer format for older clients.
   final int shiftId;
   final ShiftKind kind;
   final DateTime start;
@@ -476,6 +479,7 @@ class RelayState {
       sessions.isNotEmpty && sessions.last.end == null ? sessions.last : null;
   Shift? get activeShift {
     final id = active?.shiftId;
+    if (id == null || id <= 0) return null;
     for (final s in shifts) {
       if (s.id == id) return s;
     }
@@ -489,23 +493,17 @@ class RelayState {
     finish(now);
     Shift? block;
     for (final s in shifts) {
-      if (!s.start.isAfter(now) && s.end.isAfter(now)) {
+      if (s.id > 0 &&
+          s.kind == kind &&
+          !s.start.isAfter(now) &&
+          s.end.isAfter(now)) {
         block = s;
         break;
       }
     }
-    if (block == null) {
-      var end = now.add(const Duration(hours: 1));
-      for (final s in shifts) {
-        if (s.start.isAfter(now) && s.start.isBefore(end)) end = s.start;
-      }
-      block = Shift(id: nextId, kind: kind, start: now, end: end);
-      shifts.add(block);
-      sort();
-    }
     sessions.add(
       Session(
-        shiftId: block.id,
+        shiftId: block?.id ?? 0,
         kind: kind,
         start: now,
         baby: selectedBaby,

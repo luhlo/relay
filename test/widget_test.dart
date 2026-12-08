@@ -17,6 +17,62 @@ class MemoryStore extends RelayStore {
 }
 
 void main() {
+  for (final kind in ShiftKind.values) {
+    testWidgets('manual $kind shows a timer without a planned handoff', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = MemoryStore();
+      store.state.start(
+        kind,
+        DateTime.now().subtract(const Duration(minutes: 20)),
+        baby: Baby.chloe,
+      );
+      await tester.pumpWidget(MaterialApp(home: RelayHome(store: store)));
+      await tester.pumpAndSettle();
+      expect(find.text('CURRENT TIMER'), findsOneWidget);
+      expect(find.text('CURRENT SHIFT'), findsNothing);
+      expect(find.text('No scheduled end time'), findsOneWidget);
+      expect(find.textContaining('Scheduled handoff'), findsNothing);
+      expect(find.text('Push 15 Mins'), findsNothing);
+      expect(store.state.shifts, isEmpty);
+      await tester.ensureVisible(find.text('End timer'));
+      await tester.tap(find.text('End timer'));
+      await tester.pumpAndSettle();
+      expect(store.state.active, isNull);
+      expect(store.state.shifts, isEmpty);
+      expect(store.state.sessions.single.end, isNotNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+  testWidgets('planned focus shows its assigned handoff and extension', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final store = MemoryStore();
+    store.state.putShift(
+      Shift(
+        id: 1,
+        kind: ShiftKind.focus,
+        start: now.subtract(const Duration(minutes: 20)),
+        end: now.add(const Duration(minutes: 40)),
+      ),
+    );
+    store.state.start(ShiftKind.focus, now);
+    await tester.pumpWidget(MaterialApp(home: RelayHome(store: store)));
+    await tester.pumpAndSettle();
+    expect(find.text('CURRENT SHIFT'), findsOneWidget);
+    expect(find.text('CURRENT TIMER'), findsNothing);
+    expect(find.textContaining('Scheduled handoff at'), findsOneWidget);
+    expect(find.text('Push 15 Mins'), findsOneWidget);
+    expect(find.text('End shift'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('a due check-in can be confirmed inside the app', (tester) async {
     final store = MemoryStore();
     store.state.start(

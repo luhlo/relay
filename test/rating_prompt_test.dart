@@ -296,8 +296,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byType(RelayRatingInvitation), findsNothing);
-        await tester.ensureVisible(find.text('End shift'));
-        await tester.tap(find.text('End shift'));
+        await tester.ensureVisible(find.text('End timer'));
+        await tester.tap(find.text('End timer'));
         await tester.pumpAndSettle();
         expect(
           find.byType(RelayRatingInvitation),

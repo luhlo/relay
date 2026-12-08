@@ -1,7 +1,7 @@
 /// Change this ID only when a release has something useful to announce.
 /// Patch builds and time passing do not make the announcement appear again.
 const relayFeatureReleaseId = '2026-12-baby-time-review';
-const relayFeatureReleaseVersion = '1.20.0';
+const relayFeatureReleaseVersion = '1.20.1';
 
 class RelayReleaseNote {
   const RelayReleaseNote(this.title, this.detail, {this.androidOnly = false});
@@ -13,7 +13,7 @@ class RelayReleaseNote {
 const relayReleaseNotes = [
   RelayReleaseNote(
     'Baby Time keeps going',
-    'Missing a three-hour reminder no longer stops childcare tracking. Baby Time continues until you end it or it reaches the 18-hour maximum.',
+    'Start Baby Time without creating a scheduled shift or handoff. Missing a three-hour reminder no longer stops childcare tracking. Baby Time continues until you end it or it reaches the 18-hour maximum.',
   ),
   RelayReleaseNote(
     'Choose when care ended',
